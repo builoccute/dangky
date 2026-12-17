@@ -12,7 +12,101 @@ import {
   sendBrandedEmail
 } from "./emails.js";
 
-const ALLOWED_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ALLOWED_IMAGE_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+
+let schemaReady = false;
+
+async function ensureSchema(env) {
+  if (schemaReady || !env?.DB) return;
+
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS registrations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_code TEXT UNIQUE NOT NULL,
+      full_name TEXT NOT NULL,
+      birth_year INTEGER NOT NULL,
+      school_or_work TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone_zalo TEXT NOT NULL,
+      province TEXT NOT NULL,
+      learner_group TEXT NOT NULL,
+      current_level TEXT NOT NULL,
+      learning_goal TEXT NOT NULL,
+      referral_source TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      transfer_content TEXT NOT NULL,
+      fee_amount INTEGER NOT NULL DEFAULT 100000,
+      receipt_key TEXT NOT NULL,
+      receipt_mime TEXT NOT NULL,
+      receipt_size INTEGER NOT NULL DEFAULT 0,
+      signature_key TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      reject_reason TEXT NOT NULL DEFAULT '',
+      admin_note TEXT NOT NULL DEFAULT '',
+      approved_by TEXT NOT NULL DEFAULT '',
+      approved_at TEXT NOT NULL DEFAULT '',
+      rejected_at TEXT NOT NULL DEFAULT '',
+      email_received_status TEXT NOT NULL DEFAULT 'pending',
+      email_decision_status TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`
+  ).run();
+
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS admin_audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor TEXT NOT NULL,
+      action TEXT NOT NULL,
+      order_code TEXT NOT NULL DEFAULT '',
+      detail TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )`
+  ).run();
+
+  const colInfo = await env.DB.prepare("PRAGMA table_info(registrations)").all();
+  const existingCols = new Set((colInfo?.results || []).map((c) => c.name));
+  const requiredCols = [
+    ["signature_key", "TEXT NOT NULL DEFAULT ''"],
+    ["receipt_mime", "TEXT NOT NULL DEFAULT 'image/jpeg'"],
+    ["receipt_size", "INTEGER NOT NULL DEFAULT 0"],
+    ["reject_reason", "TEXT NOT NULL DEFAULT ''"],
+    ["admin_note", "TEXT NOT NULL DEFAULT ''"],
+    ["approved_by", "TEXT NOT NULL DEFAULT ''"],
+    ["approved_at", "TEXT NOT NULL DEFAULT ''"],
+    ["rejected_at", "TEXT NOT NULL DEFAULT ''"],
+    ["email_received_status", "TEXT NOT NULL DEFAULT 'pending'"],
+    ["email_decision_status", "TEXT NOT NULL DEFAULT ''"]
+  ];
+
+  for (const [colName, colDef] of requiredCols) {
+    if (!existingCols.has(colName)) {
+      await env.DB.prepare(`ALTER TABLE registrations ADD COLUMN ${colName} ${colDef}`).run();
+    }
+  }
+
+  schemaReady = true;
+}
+
+function isUploadedFile(value) {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      typeof value.arrayBuffer === "function" &&
+      Number(value.size || 0) > 0
+  );
+}
+
+function normalizeImageMime(file) {
+  const raw = String(file?.type || "").toLowerCase().trim();
+  if (raw === "image/jpg") return "image/jpeg";
+  if (ALLOWED_IMAGE_MIMES.has(raw)) return raw;
+  const name = String(file?.name || "").toLowerCase();
+  if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+  if (name.endsWith(".png")) return "image/png";
+  if (name.endsWith(".webp")) return "image/webp";
+  return raw;
+}
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024; // 5 MB
 
 function jsonResponse(data, status = 200, extraHeaders = {}) {
@@ -80,6 +174,19 @@ async function logAudit(env, actor, action, orderCode = "", detail = "") {
 }
 
 async function handleRegister(request, env) {
+  if (!env?.DB) {
+    return jsonResponse(
+      { ok: false, error: "Hệ thống chưa gắn kết cơ sở dữ liệu D1 (binding DB). Vui lòng kiểm tra cấu hình Cloudflare Worker." },
+      503
+    );
+  }
+  if (!env?.RECEIPTS_BUCKET) {
+    return jsonResponse(
+      { ok: false, error: "Hệ thống chưa gắn kết kho lưu trữ ảnh R2 (binding RECEIPTS_BUCKET). Vui lòng kiểm tra cấu hình Cloudflare Worker." },
+      503
+    );
+  }
+
   let form;
   try {
     form = await request.formData();
@@ -123,100 +230,138 @@ async function handleRegister(request, env) {
   if (!agreed) {
     return jsonResponse({ ok: false, error: "Bạn cần xác nhận đã hoàn tất chuyển khoản trước khi gửi." }, 400);
   }
-  if (!(receipt instanceof File) || receipt.size === 0) {
+  if (!isUploadedFile(receipt)) {
     return jsonResponse({ ok: false, error: "Vui lòng tải lên ảnh biên lai chuyển khoản." }, 400);
   }
-  if (!ALLOWED_IMAGE_MIMES.has(receipt.type)) {
+  const receiptMime = normalizeImageMime(receipt);
+  if (!ALLOWED_IMAGE_MIMES.has(receiptMime)) {
     return jsonResponse({ ok: false, error: "Ảnh biên lai chỉ hỗ trợ định dạng JPG, PNG hoặc WEBP." }, 400);
   }
   if (receipt.size > MAX_RECEIPT_BYTES) {
     return jsonResponse({ ok: false, error: "Ảnh biên lai vượt quá giới hạn 5 MB." }, 400);
   }
 
-  let order_code = generateOrderCode();
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const exists = await env.DB.prepare("SELECT 1 FROM registrations WHERE order_code = ?")
-      .bind(order_code)
-      .first();
-    if (!exists) break;
-    order_code = generateOrderCode();
+  try {
+    await ensureSchema(env);
+  } catch (err) {
+    return jsonResponse(
+      { ok: false, error: `Lỗi khởi tạo cơ sở dữ liệu D1: ${err?.message || "Không xác định"}` },
+      500
+    );
   }
 
-  const ext = receipt.type === "image/png" ? "png" : receipt.type === "image/webp" ? "webp" : "jpg";
+  let order_code = generateOrderCode();
+  try {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const exists = await env.DB.prepare("SELECT 1 FROM registrations WHERE order_code = ?")
+        .bind(order_code)
+        .first();
+      if (!exists) break;
+      order_code = generateOrderCode();
+    }
+  } catch (err) {
+    return jsonResponse(
+      { ok: false, error: `Không thể truy vấn cơ sở dữ liệu D1: ${err?.message || "Không xác định"}` },
+      500
+    );
+  }
+
+  const ext = receiptMime === "image/png" ? "png" : receiptMime === "image/webp" ? "webp" : "jpg";
   const receipt_key = `receipts/${order_code}-${Date.now()}.${ext}`;
   let signature_key = "";
-  if (signature instanceof File && signature.size > 0 && signature.size <= 1024 * 1024 && signature.type === "image/png") {
-    signature_key = `signatures/${order_code}-${Date.now()}.png`;
-    const sigBuf = await signature.arrayBuffer();
-    await env.RECEIPTS_BUCKET.put(signature_key, sigBuf, {
-      httpMetadata: { contentType: "image/png" },
-      customMetadata: { order_code, type: "signature" }
+
+  try {
+    if (isUploadedFile(signature) && signature.size <= 1024 * 1024 && normalizeImageMime(signature) === "image/png") {
+      signature_key = `signatures/${order_code}-${Date.now()}.png`;
+      const sigBuf = await signature.arrayBuffer();
+      await env.RECEIPTS_BUCKET.put(signature_key, sigBuf, {
+        httpMetadata: { contentType: "image/png" },
+        customMetadata: { order_code, type: "signature" }
+      });
+    }
+
+    const receiptBuffer = await receipt.arrayBuffer();
+    await env.RECEIPTS_BUCKET.put(receipt_key, receiptBuffer, {
+      httpMetadata: { contentType: receiptMime },
+      customMetadata: { order_code, email }
     });
+  } catch (err) {
+    return jsonResponse(
+      { ok: false, error: `Không thể lưu ảnh biên lai/chữ ký lên kho R2: ${err?.message || "Không xác định"}` },
+      500
+    );
   }
+
   const fee_amount = Number(env.COURSE_FEE || 100000);
   const transfer_content = buildTransferContent(full_name, phone_zalo);
   const now = new Date().toISOString();
 
-  const receiptBuffer = await receipt.arrayBuffer();
-  await env.RECEIPTS_BUCKET.put(receipt_key, receiptBuffer, {
-    httpMetadata: { contentType: receipt.type },
-    customMetadata: { order_code, email }
-  });
+  try {
+    await env.DB.prepare(
+      `INSERT INTO registrations (
+        order_code, full_name, birth_year, school_or_work, email, phone_zalo,
+        province, learner_group, current_level, learning_goal, referral_source,
+        notes, transfer_content, fee_amount, receipt_key, receipt_mime, receipt_size, signature_key,
+        status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
+    )
+      .bind(
+        order_code,
+        full_name,
+        birth_year,
+        school_or_work,
+        email,
+        phone_zalo,
+        province,
+        learner_group,
+        current_level,
+        learning_goal,
+        referral_source,
+        notes,
+        transfer_content,
+        fee_amount,
+        receipt_key,
+        receiptMime,
+        receipt.size,
+        signature_key,
+        now,
+        now
+      )
+      .run();
+  } catch (err) {
+    return jsonResponse(
+      { ok: false, error: `Không thể lưu đơn đăng ký vào cơ sở dữ liệu D1: ${err?.message || "Không xác định"}` },
+      500
+    );
+  }
 
-  await env.DB.prepare(
-    `INSERT INTO registrations (
-      order_code, full_name, birth_year, school_or_work, email, phone_zalo,
-      province, learner_group, current_level, learning_goal, referral_source,
-      notes, transfer_content, fee_amount, receipt_key, receipt_mime, receipt_size, signature_key,
-      status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
-  )
-    .bind(
+  let emailResult = { ok: false, status: "failed" };
+  try {
+    const orderObj = {
       order_code,
       full_name,
-      birth_year,
-      school_or_work,
       email,
       phone_zalo,
-      province,
-      learner_group,
-      current_level,
-      learning_goal,
-      referral_source,
-      notes,
       transfer_content,
       fee_amount,
-      receipt_key,
-      receipt.type,
-      receipt.size,
-      signature_key,
-      now,
-      now
+      created_at: now
+    };
+    const mail = buildReceivedEmail(orderObj, env);
+    emailResult = await sendBrandedEmail({
+      to: email,
+      subject: mail.subject,
+      html: mail.html,
+      env
+    });
+
+    await env.DB.prepare(
+      "UPDATE registrations SET email_received_status = ?, updated_at = ? WHERE order_code = ?"
     )
-    .run();
-
-  const orderObj = {
-    order_code,
-    full_name,
-    email,
-    phone_zalo,
-    transfer_content,
-    fee_amount,
-    created_at: now
-  };
-  const mail = buildReceivedEmail(orderObj, env);
-  const emailResult = await sendBrandedEmail({
-    to: email,
-    subject: mail.subject,
-    html: mail.html,
-    env
-  });
-
-  await env.DB.prepare(
-    "UPDATE registrations SET email_received_status = ?, updated_at = ? WHERE order_code = ?"
-  )
-    .bind(emailResult.status, new Date().toISOString(), order_code)
-    .run();
+      .bind(emailResult.status, new Date().toISOString(), order_code)
+      .run();
+  } catch {
+    // Đơn đã lưu thành công trong D1 và R2; không chặn kết quả đăng ký nếu gửi email lỗi
+  }
 
   return jsonResponse(
     {
@@ -247,6 +392,8 @@ async function handleLookup(request, env) {
   if (!order_code || !email) {
     return jsonResponse({ ok: false, error: "Vui lòng nhập đầy đủ Mã đơn và Email đã đăng ký." }, 400);
   }
+
+  await ensureSchema(env);
 
   const row = await env.DB.prepare(
     `SELECT order_code, full_name, email, phone_zalo, transfer_content, fee_amount,
@@ -307,6 +454,8 @@ async function handleAdminList(request, env) {
   const group = (url.searchParams.get("group") || "all").trim();
   const source = (url.searchParams.get("source") || "all").trim();
   const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+
+  await ensureSchema(env);
 
   const summaryRow = await env.DB.prepare(
     `SELECT
@@ -758,6 +907,7 @@ export default {
     const { pathname } = url;
     const method = request.method.toUpperCase();
 
+    try {
     // Public APIs
     if (pathname === "/api/register" && method === "POST") {
       return handleRegister(request, env);
@@ -896,5 +1046,14 @@ export default {
     }
 
     return serveAsset(request, env);
+    } catch (err) {
+      if (pathname.startsWith("/api/")) {
+        return jsonResponse(
+          { ok: false, error: `Lỗi hệ thống máy chủ: ${err?.message || "Không xác định"}` },
+          500
+        );
+      }
+      throw err;
+    }
   }
 };

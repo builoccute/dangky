@@ -211,7 +211,10 @@
   async function handleReceiptSelection(file) {
     formError.classList.add("hidden");
     if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    const lowerName = String(file.name || "").toLowerCase();
+    const mimeOk = ["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type);
+    const extOk = !file.type && /\.(jpe?g|png|webp)$/.test(lowerName);
+    if (!mimeOk && !extOk) {
       formError.textContent = "Chỉ hỗ trợ ảnh biên lai định dạng JPG, PNG hoặc WEBP.";
       formError.classList.remove("hidden");
       return;
@@ -317,7 +320,11 @@
       const res = await fetch("/api/register", { method: "POST", body: fd });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        formError.textContent = data.error || "Không thể gửi đơn đăng ký. Vui lòng kiểm tra lại thông tin.";
+        let fallbackMsg = `Lỗi máy chủ (HTTP ${res.status}). Không thể gửi đơn đăng ký, vui lòng thử lại sau.`;
+        if (res.status === 404 || res.status === 405) {
+          fallbackMsg = `Không tìm thấy API đăng ký (HTTP ${res.status}). Vui lòng kiểm tra lại cấu hình Cloudflare Worker.`;
+        }
+        formError.textContent = data.error || fallbackMsg;
         formError.classList.remove("hidden");
         formError.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
