@@ -89,6 +89,7 @@ export function buildReceivedEmail(order, env) {
   const courseName = env.COURSE_NAME || "Lớp học HSK 1 – Tiếng Trung từ con số 0";
   const courseStart = env.COURSE_START || "Tháng 01/2027";
   const teacher = env.COURSE_TEACHER || "Cô Đào Thị Tố Quyên";
+  const sessions = env.COURSE_SESSIONS || "20 buổi";
   const feeText = formatVnd(order.fee_amount || env.COURSE_FEE || 100000);
 
   const subject = `[Nhà Hán Ngữ] Tiếp nhận đăng ký HSK 1 – Mã đơn ${order.order_code}`;
@@ -104,7 +105,7 @@ export function buildReceivedEmail(order, env) {
             <tr><td style="color:#78716C;padding:3px 0;width:44%;">Mã đơn đăng ký:</td><td style="font-weight:700;color:#8F1616;padding:3px 0;">${escapeHtml(order.order_code)}</td></tr>
             <tr><td style="color:#78716C;padding:3px 0;">Khóa học:</td><td style="font-weight:600;color:#1C1917;padding:3px 0;">${escapeHtml(courseName)}</td></tr>
             <tr><td style="color:#78716C;padding:3px 0;">Giảng viên:</td><td style="color:#1C1917;padding:3px 0;">${escapeHtml(teacher)}</td></tr>
-            <tr><td style="color:#78716C;padding:3px 0;">Khai giảng dự kiến:</td><td style="color:#1C1917;padding:3px 0;">${escapeHtml(courseStart)} (Học trực tuyến)</td></tr>
+            <tr><td style="color:#78716C;padding:3px 0;">Lộ trình &amp; Khai giảng:</td><td style="color:#1C1917;padding:3px 0;">${escapeHtml(sessions)} • Dự kiến ${escapeHtml(courseStart)}</td></tr>
             <tr><td style="color:#78716C;padding:3px 0;">Học phí đã chuyển:</td><td style="font-weight:700;color:#1C1917;padding:3px 0;">${escapeHtml(feeText)}</td></tr>
             <tr><td style="color:#78716C;padding:3px 0;">Nội dung chuyển khoản:</td><td style="font-family:Consolas,monospace;font-weight:600;color:#1C1917;padding:3px 0;">${escapeHtml(order.transfer_content)}</td></tr>
             <tr><td style="color:#78716C;padding:3px 0;">Thời gian ghi nhận:</td><td style="color:#1C1917;padding:3px 0;">${escapeHtml(formatDateVi(order.created_at))}</td></tr>
@@ -140,6 +141,7 @@ export function buildApprovedEmail(order, env) {
   const courseName = env.COURSE_NAME || "Lớp học HSK 1 – Tiếng Trung từ con số 0";
   const courseStart = env.COURSE_START || "Tháng 01/2027";
   const teacher = env.COURSE_TEACHER || "Cô Đào Thị Tố Quyên";
+  const sessions = env.COURSE_SESSIONS || "20 buổi";
   const zaloUrl = env.ZALO_GROUP_URL || "https://zalo.me/g/3gxyvcfsmwpwyv8c21vb";
   const feeText = formatVnd(order.fee_amount || env.COURSE_FEE || 100000);
 
@@ -147,7 +149,7 @@ export function buildApprovedEmail(order, env) {
   const bodyHtml = `
     <p style="margin:0 0 14px 0;">Chúc mừng <strong>${escapeHtml(order.full_name)}</strong>,</p>
     <p style="margin:0 0 16px 0;">
-      Giao dịch học phí <strong>${escapeHtml(feeText)}</strong> cho đơn đăng ký <strong>${escapeHtml(order.order_code)}</strong> đã được <strong>Nhà Hán Ngữ xác nhận thành công</strong>. Bạn đã chính thức giữ suất tham gia <strong>${escapeHtml(courseName)}</strong> cùng <strong>${escapeHtml(teacher)}</strong> (khai giảng dự kiến ${escapeHtml(courseStart)}).
+      Giao dịch học phí <strong>${escapeHtml(feeText)}</strong> cho đơn đăng ký <strong>${escapeHtml(order.order_code)}</strong> đã được <strong>Nhà Hán Ngữ xác nhận thành công</strong>. Bạn đã chính thức giữ suất tham gia <strong>${escapeHtml(courseName)}</strong> cùng <strong>${escapeHtml(teacher)}</strong> (lộ trình ${escapeHtml(sessions)}, khai giảng dự kiến ${escapeHtml(courseStart)}).
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;margin:0 0 20px 0;">
       <tr>
