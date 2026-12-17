@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dangky-nhahanngu",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dangky",
+      "database_id": "7d76a17a-27ab-414d-8d89-0057eaa821ef"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "RECEIPTS_BUCKET",
+      "bucket_name": "dangky"
+    }
+  ],
+  "vars": {
+    "SITE_URL": "https://dangky.nhahanngu.io.vn",
+    "WEBSITE_URL": "https://www.nhahanngu.io.vn",
+    "HOTLINE": "0924 910 210",
+    "COURSE_NAME": "Lớp học HSK 1 – Tiếng Trung từ con số 0",
+    "COURSE_START": "Tháng 01/2027",
+    "COURSE_TEACHER": "Cô Đào Thị Tố Quyên",
+    "COURSE_FEE": "100000",
+    "MAX_SLOTS": "100",
+    "BANK_NAME": "Vietcombank",
+    "BANK_ACCOUNT": "9988504210",
+    "BANK_HOLDER": "Bui Tan Loc",
+    "MAIL_FROM": "Nhà Hán Ngữ <noreply@nhahanngu.io.vn>",
+    "ZALO_GROUP_URL": "https://zalo.me/g/3gxyvcfsmwpwyv8c21vb"
+  }
+}

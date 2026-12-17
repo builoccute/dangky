@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>Quản trị tuyển sinh HSK 1 – Nhà Hán Ngữ</title>
+  <meta name="theme-color" content="#8F1616">
+  <link rel="icon" href="/assets/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Noto+Serif:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <!-- Màn hình đăng nhập Quản trị -->
+  <section id="loginView" class="main-section" style="min-height:100vh;display:flex;align-items:center;">
+    <div class="container" style="max-width:440px;">
+      <div class="card">
+        <div style="text-align:center;margin-bottom:20px;">
+          <img src="/assets/logo-nhahanngu-color.png" alt="Nhà Hán Ngữ" style="height:82px;margin:0 auto 12px;">
+          <h1 style="margin:0 0 6px;font-family:var(--font-serif);font-size:22px;color:var(--crimson);">Đăng nhập Quản trị</h1>
+          <p style="margin:0;font-size:13.5px;color:var(--muted);">Khu vực xét duyệt đơn đăng ký Lớp học HSK 1</p>
+        </div>
+
+        <div id="loginError" class="alert alert-error hidden" role="alert"></div>
+
+        <form id="loginForm">
+          <div class="form-group" style="margin-bottom:14px;">
+            <label class="form-label" for="adminUser">Tài khoản quản trị</label>
+            <input class="form-control" id="adminUser" type="text" required autocomplete="username" placeholder="Nhập tài khoản">
+          </div>
+          <div class="form-group" style="margin-bottom:18px;">
+            <label class="form-label" for="adminPass">Mật khẩu</label>
+            <input class="form-control" id="adminPass" type="password" required autocomplete="current-password" placeholder="Nhập mật khẩu">
+          </div>
+          <button type="submit" id="loginBtn" class="btn btn-primary btn-block">Đăng nhập</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bảng điều khiển Quản trị -->
+  <div id="dashboardView" class="hidden">
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand-link" href="/admin">
+          <img class="brand-mark" src="/assets/logo-nhahanngu-mark.png" alt="Logo Nhà Hán Ngữ">
+          <span class="brand-text">
+            <span class="brand-name">NHÀ HÁN NGỮ</span>
+            <span class="brand-tagline">Quản trị &amp; Đối soát HSK 1</span>
+          </span>
+        </a>
+        <div class="site-nav">
+          <span id="adminUserBadge" style="font-size:13px;color:var(--muted);font-weight:600;margin-right:6px;"></span>
+          <button type="button" id="openEmailTemplatesBtn" class="btn btn-secondary btn-sm">Mẫu Email HTML</button>
+          <a href="/api/admin/export.csv" class="btn btn-secondary btn-sm">Xuất CSV</a>
+          <button type="button" id="logoutBtn" class="btn btn-primary btn-sm">Đăng xuất</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-section" style="padding-top:24px;">
+      <div class="container">
+        <div id="resendWarn" class="alert alert-info hidden">
+          Chưa cài đặt <strong>RESEND_API_KEY</strong> trong biến bí mật — thao tác duyệt/từ chối vẫn cập nhật cơ sở dữ liệu bình thường, nhưng email tự động sẽ tạm bỏ qua cho đến khi bạn cấu hình khóa gửi thư.
+        </div>
+
+        <!-- KPI tự động tính tiền & số học viên -->
+        <div class="kpi-grid">
+          <div class="kpi-card money-ok">
+            <div class="kpi-label">Tổng tiền Đã duyệt</div>
+            <div class="kpi-value" id="kpiApprovedRevenue" style="color:var(--success);">0đ</div>
+            <div class="kpi-sub"><strong id="kpiApprovedCount">0</strong> / 100 học viên đã duyệt × 100.000đ</div>
+          </div>
+          <div class="kpi-card money-wait">
+            <div class="kpi-label">Tiền Chờ đối soát</div>
+            <div class="kpi-value" id="kpiPendingRevenue" style="color:var(--warn);">0đ</div>
+            <div class="kpi-sub"><strong id="kpiPendingCount">0</strong> đơn đang chờ duyệt</div>
+          </div>
+          <div class="kpi-card money-total">
+            <div class="kpi-label">Tổng doanh thu dự kiến</div>
+            <div class="kpi-value" id="kpiProjectedRevenue">0đ</div>
+            <div class="kpi-sub">Đã duyệt + Chờ duyệt (<span id="kpiActiveCount">0</span> đơn)</div>
+          </div>
+          <div class="kpi-card accent">
+            <div class="kpi-label">Tổng đơn &amp; Tỷ lệ duyệt</div>
+            <div class="kpi-value" id="kpiTotalCount">0</div>
+            <div class="kpi-sub">Tỷ lệ duyệt: <strong id="kpiApprovalRate">0%</strong> · Từ chối: <strong id="kpiRejectedCount">0</strong></div>
+          </div>
+        </div>
+
+        <!-- Biểu đồ phân bổ đối tượng & nguồn -->
+        <div class="breakdown-grid">
+          <div class="card" style="padding:18px 20px;">
+            <div style="font-weight:700;font-size:14.5px;color:var(--crimson);margin-bottom:12px;">Thống kê theo Đối tượng học viên</div>
+            <div id="groupBreakdown" class="mini-bars"></div>
+          </div>
+          <div class="card" style="padding:18px 20px;">
+            <div style="font-weight:700;font-size:14.5px;color:var(--crimson);margin-bottom:12px;">Thống kê theo Nguồn biết đến lớp</div>
+            <div id="sourceBreakdown" class="mini-bars"></div>
+          </div>
+        </div>
+
+        <!-- Bộ lọc & Bảng danh sách đơn -->
+        <div class="card">
+          <div class="card-header" style="margin-bottom:14px;">
+            <h2 class="card-title">Danh sách đơn đăng ký</h2>
+            <button type="button" id="refreshBtn" class="btn btn-secondary btn-sm">Làm mới dữ liệu</button>
+          </div>
+
+          <div class="toolbar">
+            <input type="search" id="searchInput" class="form-control" placeholder="Tìm mã đơn, họ tên, SĐT, email, nội dung CK...">
+            <select id="statusFilter" class="form-control" style="max-width:190px;">
+              <option value="all">Tất cả trạng thái</option>
+              <option value="pending">Chờ duyệt</option>
+              <option value="approved">Đã duyệt</option>
+              <option value="rejected">Từ chối</option>
+            </select>
+            <select id="groupFilter" class="form-control" style="max-width:180px;">
+              <option value="all">Tất cả đối tượng</option>
+              <option value="Học sinh">Học sinh</option>
+              <option value="Sinh viên">Sinh viên</option>
+              <option value="Người đi làm">Người đi làm</option>
+              <option value="Khác">Khác</option>
+            </select>
+            <select id="sourceFilter" class="form-control" style="max-width:210px;">
+              <option value="all">Tất cả nguồn</option>
+              <option value="Fanpage / Facebook">Fanpage / Facebook</option>
+              <option value="Website Nhà Hán Ngữ">Website Nhà Hán Ngữ</option>
+              <option value="Bạn bè / Người thân giới thiệu">Bạn bè / Người thân giới thiệu</option>
+              <option value="Nhóm cộng đồng / Zalo">Nhóm cộng đồng / Zalo</option>
+              <option value="Kênh khác">Kênh khác</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Mã đơn &amp; Ngày gửi</th>
+                  <th>Học viên</th>
+                  <th>Liên hệ</th>
+                  <th>Nội dung CK &amp; Học phí</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTbody">
+                <tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted);">Đang tải danh sách đơn...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal chi tiết đơn & biên lai -->
+  <div class="modal-backdrop" id="orderModal" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title" id="mOrderCode">Chi tiết đơn</h3>
+          <span id="mStatusBadge" class="badge" style="margin-top:6px;"></span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeOrderModal">Đóng</button>
+      </div>
+
+      <div class="detail-grid">
+        <div>
+          <div class="detail-list" id="mOrderDetails"></div>
+          <div class="form-group" style="margin-top:14px;">
+            <label class="form-label" for="mAdminNote">Ghi chú quản trị</label>
+            <textarea class="form-control" id="mAdminNote" rows="2" placeholder="Ghi chú nội bộ đối soát..."></textarea>
+          </div>
+          <div class="form-group" style="margin-top:12px;">
+            <label class="form-label" for="mRejectReason">Lý do từ chối (nếu bấm Từ chối)</label>
+            <input class="form-control" id="mRejectReason" type="text" placeholder="VD: Ảnh biên lai bị mờ / Chưa nhận được tiền 100.000đ">
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--ink-soft);margin-bottom:8px;">Ảnh biên lai chuyển khoản</div>
+          <div class="receipt-viewer">
+            <a id="mReceiptFullLink" href="#" target="_blank" rel="noopener">
+              <img id="mReceiptImg" alt="Ảnh biên lai học viên">
+            </a>
+            <p class="form-hint" style="margin:8px 0 0;">Nhấn vào ảnh để mở kích thước gốc trong tab mới</p>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="mResendBtn" class="btn btn-secondary btn-sm">Gửi lại Email</button>
+          <button type="button" id="mDeleteBtn" class="btn btn-secondary btn-sm" style="color:var(--danger);border-color:#FECACA;">Xóa vĩnh viễn</button>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" id="mRejectBtn" class="btn btn-danger">Từ chối &amp; Gửi Email</button>
+          <button type="button" id="mApproveBtn" class="btn btn-success">Duyệt &amp; Gửi Link Zalo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal xem trước & sao chép 3 mẫu Email HTML (chỉ hiển thị trong Admin) -->
+  <div class="modal-backdrop" id="emailModal" role="dialog" aria-modal="true">
+    <div class="modal-dialog" style="max-width:760px;">
+      <div class="modal-head">
+        <h3 class="modal-title">Xem trước 3 mẫu Email HTML tự động</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="closeEmailModal">Đóng</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <button type="button" class="btn btn-primary btn-sm" data-email-tab="received">1. Tiếp nhận (Chờ duyệt)</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-email-tab="approved">2. Đã duyệt (+ Link Zalo)</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-email-tab="rejected">3. Từ chối (+ Hotline)</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="copyEmailHtmlBtn" style="margin-left:auto;">Sao chép mã HTML</button>
+      </div>
+      <div style="font-size:13px;color:var(--ink-soft);margin-bottom:10px;">
+        <strong>Tiêu đề thư:</strong> <span id="emailPreviewSubject"></span>
+      </div>
+      <iframe id="emailPreviewFrame" class="email-preview-frame" title="Xem trước email HTML"></iframe>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "dangky-nhahanngu",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cổng đăng ký Lớp học HSK 1 – Nhà Hán Ngữ (dangky.nhahanngu.io.vn)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute dangky --remote --file=./schema.sql",
+    "db:init:local": "wrangler d1 execute dangky --local --file=./schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
