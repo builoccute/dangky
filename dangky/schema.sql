@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS registrations (
   receipt_key TEXT NOT NULL,
   receipt_mime TEXT NOT NULL,
   receipt_size INTEGER NOT NULL DEFAULT 0,
+  signature_key TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
   reject_reason TEXT NOT NULL DEFAULT '',
   admin_note TEXT NOT NULL DEFAULT '',

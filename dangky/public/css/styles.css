@@ -1082,3 +1082,283 @@ table.data-table tbody tr:hover {
     font-size: 13px;
   }
 }
+
+
+/* Enhanced Laptop & Mobile Responsive Polish */
+html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+.hero-pills .pill-card {
+  min-width: 0;
+  height: 100%;
+}
+
+.pill-value {
+  line-height: 1.38;
+  word-break: break-word;
+}
+
+.bank-row {
+  flex-wrap: wrap;
+}
+
+.transfer-code-row {
+  flex-wrap: wrap;
+}
+
+@media (min-width: 1024px) {
+  .container {
+    padding: 0 28px;
+  }
+  .hero {
+    padding: 40px 0 32px;
+  }
+  .hero-grid {
+    gap: 40px;
+    grid-template-columns: 1.18fr 0.82fr;
+  }
+  .layout-2col {
+    gap: 30px;
+    grid-template-columns: minmax(0, 1.38fr) minmax(320px, 0.82fr);
+  }
+}
+
+@media (max-width: 960px) {
+  .container {
+    padding: 0 18px;
+  }
+  .hero {
+    padding: 26px 0 22px;
+  }
+  .hero-grid {
+    gap: 22px;
+  }
+  .poster-frame {
+    max-width: 520px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .main-section {
+    padding: 26px 0 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 14px;
+  }
+  .header-inner {
+    min-height: 60px;
+    padding: 8px 0;
+    gap: 10px;
+  }
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+  }
+  .brand-name {
+    font-size: 15.5px;
+  }
+  .site-nav {
+    gap: 6px;
+  }
+  .nav-link {
+    padding: 7px 10px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+  .nav-link .icon {
+    width: 15px;
+    height: 15px;
+  }
+  .hero-title {
+    font-size: 26px;
+    line-height: 1.26;
+  }
+  .hero-lead {
+    font-size: 14.5px;
+    margin-bottom: 16px;
+  }
+  .card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .card-title {
+    font-size: 18px;
+  }
+  .form-control {
+    font-size: 16px; /* Prevents iOS auto-zoom on input focus */
+    padding: 11px 12px;
+  }
+  .qr-wrap img {
+    max-width: 210px;
+  }
+  .transfer-code-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .transfer-code-row .btn {
+    width: 100%;
+  }
+  .bank-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .bank-val {
+    text-align: left;
+  }
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .footer-logo {
+    height: 44px;
+  }
+  .modal-dialog {
+    padding: 18px 16px;
+    max-height: 90vh;
+  }
+  .btn {
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+
+/* Fix label.dropzone inline rendering bug + Signature Canvas & Legal Docs */
+.dropzone {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-warm);
+  padding: 26px 18px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.sig-wrap {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-warm);
+  border: 1px solid var(--border);
+}
+
+.sig-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.sig-status {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sig-status.signed {
+  color: var(--success);
+}
+
+.sig-canvas-box {
+  position: relative;
+  width: 100%;
+  background: #FFFFFF;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.sig-canvas {
+  display: block;
+  width: 100%;
+  height: 170px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sig-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-size: 13.5px;
+  color: #B4A899;
+  user-select: none;
+}
+
+.sig-placeholder.hidden {
+  display: none;
+}
+
+.sig-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.legal-doc h2 {
+  font-family: var(--font-serif);
+  font-size: 18.5px;
+  color: var(--crimson);
+  margin: 22px 0 8px;
+}
+
+.legal-doc p,
+.legal-doc li {
+  font-size: 14.5px;
+  line-height: 1.72;
+  color: var(--ink-soft);
+}
+
+.legal-doc ul {
+  padding-left: 20px;
+  margin: 8px 0 12px;
+}
+
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.footer-links a {
+  color: var(--crimson);
+  white-space: nowrap;
+}
+
+.sig-viewer-box {
+  margin-top: 14px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  text-align: center;
+}
+
+.sig-viewer-box img {
+  max-height: 130px;
+  margin: 0 auto;
+}

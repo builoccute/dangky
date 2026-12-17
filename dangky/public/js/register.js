@@ -17,6 +17,103 @@
   const toastEl = document.getElementById("toast");
 
   let selectedReceiptFile = null;
+
+  // --- Canvas Signature Pad ---
+  const sigCanvas = document.getElementById("sigCanvas");
+  const sigCtx = sigCanvas.getContext("2d");
+  const sigPlaceholder = document.getElementById("sigPlaceholder");
+  const sigStatus = document.getElementById("sigStatus");
+  const clearSigBtn = document.getElementById("clearSigBtn");
+  let isDrawing = false;
+  let hasSignature = false;
+  let lastPoint = null;
+
+  function resizeSigCanvas(preserve = false) {
+    let dataUrl = null;
+    if (preserve && hasSignature) {
+      dataUrl = sigCanvas.toDataURL("image/png");
+    }
+    const rect = sigCanvas.getBoundingClientRect();
+    if (!rect.width) return;
+    const dpr = Math.max(window.devicePixelRatio || 1, 1);
+    sigCanvas.width = Math.round(rect.width * dpr);
+    sigCanvas.height = Math.round(rect.height * dpr);
+    sigCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sigCtx.fillStyle = "#FFFFFF";
+    sigCtx.fillRect(0, 0, rect.width, rect.height);
+    sigCtx.strokeStyle = "#1C1917";
+    sigCtx.lineWidth = 2.4;
+    sigCtx.lineCap = "round";
+    sigCtx.lineJoin = "round";
+    if (dataUrl) {
+      const img = new Image();
+      img.onload = () => sigCtx.drawImage(img, 0, 0, rect.width, rect.height);
+      img.src = dataUrl;
+    }
+  }
+
+  function getCanvasPoint(e) {
+    const rect = sigCanvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  function startDraw(e) {
+    isDrawing = true;
+    lastPoint = getCanvasPoint(e);
+    sigCanvas.setPointerCapture?.(e.pointerId);
+    sigCtx.beginPath();
+    sigCtx.arc(lastPoint.x, lastPoint.y, 1.1, 0, Math.PI * 2);
+    sigCtx.fillStyle = "#1C1917";
+    sigCtx.fill();
+    if (!hasSignature) {
+      hasSignature = true;
+      sigPlaceholder.classList.add("hidden");
+      sigStatus.textContent = "Đã ký xác nhận";
+      sigStatus.classList.add("signed");
+    }
+  }
+
+  function moveDraw(e) {
+    if (!isDrawing) return;
+    const pt = getCanvasPoint(e);
+    sigCtx.beginPath();
+    sigCtx.moveTo(lastPoint.x, lastPoint.y);
+    sigCtx.lineTo(pt.x, pt.y);
+    sigCtx.stroke();
+    lastPoint = pt;
+  }
+
+  function endDraw(e) {
+    if (!isDrawing) return;
+    isDrawing = false;
+    lastPoint = null;
+    sigCanvas.releasePointerCapture?.(e.pointerId);
+  }
+
+  function clearSignature() {
+    hasSignature = false;
+    sigPlaceholder.classList.remove("hidden");
+    sigStatus.textContent = "Chưa ký xác nhận";
+    sigStatus.classList.remove("signed");
+    resizeSigCanvas(false);
+  }
+
+  sigCanvas.addEventListener("pointerdown", startDraw);
+  sigCanvas.addEventListener("pointermove", moveDraw);
+  sigCanvas.addEventListener("pointerup", endDraw);
+  sigCanvas.addEventListener("pointercancel", endDraw);
+  sigCanvas.addEventListener("pointerleave", endDraw);
+  clearSigBtn.addEventListener("click", clearSignature);
+  window.addEventListener("resize", () => resizeSigCanvas(true));
+  resizeSigCanvas(false);
+
+  function getSignatureBlob() {
+    return new Promise((resolve) => {
+      if (!hasSignature) return resolve(null);
+      sigCanvas.toBlob((blob) => resolve(blob), "image/png");
+    });
+  }
+
   let lastOrderCode = "";
 
   function showToast(msg) {
@@ -178,6 +275,12 @@
       dropzone.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
+    if (!hasSignature) {
+      formError.textContent = "Vui lòng ký xác nhận vào khung chữ ký trước khi gửi đơn.";
+      formError.classList.remove("hidden");
+      sigCanvas.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     if (!agreed) {
       formError.textContent = "Vui lòng tích chọn xác nhận đã hoàn tất chuyển khoản.";
       formError.classList.remove("hidden");
@@ -203,6 +306,8 @@
     });
     fd.append("agreed", "true");
     fd.append("receipt", selectedReceiptFile, selectedReceiptFile.name || "bien-lai.jpg");
+    const sigBlob = await getSignatureBlob();
+    if (sigBlob) fd.append("signature", sigBlob, "chu-ky.png");
 
     submitBtn.disabled = true;
     const origText = submitBtn.innerHTML;
@@ -230,6 +335,7 @@
       form.reset();
       selectedReceiptFile = null;
       receiptPreview.classList.remove("visible");
+      clearSignature();
       updateTransferPreview();
     } catch {
       formError.textContent = "Lỗi kết nối mạng. Vui lòng thử lại sau giây lát.";

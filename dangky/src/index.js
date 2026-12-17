@@ -100,6 +100,7 @@ async function handleRegister(request, env) {
   const notes = String(form.get("notes") || "").trim().slice(0, 1000);
   const agreed = String(form.get("agreed") || "") === "true";
   const receipt = form.get("receipt");
+  const signature = form.get("signature");
 
   if (!full_name || full_name.length < 2) {
     return jsonResponse({ ok: false, error: "Vui lòng nhập đầy đủ Họ và tên." }, 400);
@@ -143,6 +144,15 @@ async function handleRegister(request, env) {
 
   const ext = receipt.type === "image/png" ? "png" : receipt.type === "image/webp" ? "webp" : "jpg";
   const receipt_key = `receipts/${order_code}-${Date.now()}.${ext}`;
+  let signature_key = "";
+  if (signature instanceof File && signature.size > 0 && signature.size <= 1024 * 1024 && signature.type === "image/png") {
+    signature_key = `signatures/${order_code}-${Date.now()}.png`;
+    const sigBuf = await signature.arrayBuffer();
+    await env.RECEIPTS_BUCKET.put(signature_key, sigBuf, {
+      httpMetadata: { contentType: "image/png" },
+      customMetadata: { order_code, type: "signature" }
+    });
+  }
   const fee_amount = Number(env.COURSE_FEE || 100000);
   const transfer_content = buildTransferContent(full_name, phone_zalo);
   const now = new Date().toISOString();
@@ -157,9 +167,9 @@ async function handleRegister(request, env) {
     `INSERT INTO registrations (
       order_code, full_name, birth_year, school_or_work, email, phone_zalo,
       province, learner_group, current_level, learning_goal, referral_source,
-      notes, transfer_content, fee_amount, receipt_key, receipt_mime, receipt_size,
+      notes, transfer_content, fee_amount, receipt_key, receipt_mime, receipt_size, signature_key,
       status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
   )
     .bind(
       order_code,
@@ -179,6 +189,7 @@ async function handleRegister(request, env) {
       receipt_key,
       receipt.type,
       receipt.size,
+      signature_key,
       now,
       now
     )
@@ -371,7 +382,6 @@ async function handleAdminList(request, env) {
       ok: true,
       summary: {
         unit_fee: Number(env.COURSE_FEE || 100000),
-        max_slots: Number(env.MAX_SLOTS || 100),
         total_count: totalCount,
         approved_count: approvedCount,
         pending_count: pendingCount,
@@ -562,17 +572,44 @@ async function handleAdminResendEmail(request, env, orderCode) {
   return jsonResponse({ ok: true, email_result: emailResult });
 }
 
+async function handleAdminSignature(request, env, orderCode) {
+  const { response } = await requireAdmin(request, env);
+  if (response) return response;
+
+  const row = await env.DB.prepare("SELECT signature_key FROM registrations WHERE order_code = ?")
+    .bind(orderCode)
+    .first();
+  if (!row || !row.signature_key) {
+    return jsonResponse({ ok: false, error: "Đơn này chưa có ảnh chữ ký." }, 404);
+  }
+  const obj = await env.RECEIPTS_BUCKET.get(row.signature_key);
+  if (!obj) {
+    return jsonResponse({ ok: false, error: "Không tìm thấy tệp chữ ký trên kho lưu trữ." }, 404);
+  }
+  return new Response(obj.body, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": "private, max-age=300",
+      "X-Robots-Tag": "noindex, nofollow"
+    }
+  });
+}
+
 async function handleAdminDelete(request, env, orderCode) {
   const { admin, response } = await requireAdmin(request, env);
   if (response) return response;
 
-  const row = await env.DB.prepare("SELECT receipt_key FROM registrations WHERE order_code = ?")
+  const row = await env.DB.prepare("SELECT receipt_key, signature_key FROM registrations WHERE order_code = ?")
     .bind(orderCode)
     .first();
   if (!row) return jsonResponse({ ok: false, error: "Không tìm thấy đơn đăng ký." }, 404);
 
   if (row.receipt_key) {
     await env.RECEIPTS_BUCKET.delete(row.receipt_key).catch(() => {});
+  }
+  if (row.signature_key) {
+    await env.RECEIPTS_BUCKET.delete(row.signature_key).catch(() => {});
   }
   await env.DB.prepare("DELETE FROM registrations WHERE order_code = ?").bind(orderCode).run();
   await logAudit(env, admin.username, "delete", orderCode, "deleted_d1_and_r2");
@@ -801,6 +838,10 @@ export default {
     if (receiptMatch && method === "GET") {
       return handleAdminReceipt(request, env, receiptMatch[1].toUpperCase());
     }
+    const sigMatch = pathname.match(/^\/api\/admin\/signature\/([A-Z0-9-]+)$/i);
+    if (sigMatch && method === "GET") {
+      return handleAdminSignature(request, env, sigMatch[1].toUpperCase());
+    }
 
     const approveMatch = pathname.match(/^\/api\/admin\/registrations\/([A-Z0-9-]+)\/approve$/i);
     if (approveMatch && method === "POST") {
@@ -837,6 +878,12 @@ export default {
     }
     if (pathname === "/tra-cuu" || pathname === "/tra-cuu/" || pathname === "/tra-cuu.html") {
       return serveAsset(request, env, "/tra-cuu.html");
+    }
+    if (pathname === "/chinh-sach-bao-mat" || pathname === "/chinh-sach-bao-mat/" || pathname === "/chinh-sach-bao-mat.html") {
+      return serveAsset(request, env, "/chinh-sach-bao-mat.html");
+    }
+    if (pathname === "/dieu-khoan-su-dung" || pathname === "/dieu-khoan-su-dung/" || pathname === "/dieu-khoan-su-dung.html") {
+      return serveAsset(request, env, "/dieu-khoan-su-dung.html");
     }
     if (pathname === "/admin" || pathname === "/admin/" || pathname === "/admin.html") {
       return serveAsset(request, env, "/admin.html", {

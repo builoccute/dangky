@@ -216,6 +216,13 @@
     const receiptUrl = `/api/admin/receipt/${encodeURIComponent(order.order_code)}?t=${Date.now()}`;
     document.getElementById("mReceiptImg").src = receiptUrl;
     document.getElementById("mReceiptFullLink").href = receiptUrl;
+    const sigBox = document.getElementById("mSigBox");
+    if (order.signature_key) {
+      document.getElementById("mSigImg").src = `/api/admin/signature/${encodeURIComponent(order.order_code)}?t=${Date.now()}`;
+      sigBox.classList.remove("hidden");
+    } else {
+      sigBox.classList.add("hidden");
+    }
 
     orderModal.classList.add("open");
   }
